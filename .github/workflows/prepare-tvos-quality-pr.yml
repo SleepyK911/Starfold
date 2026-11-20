@@ -1,0 +1,107 @@
+name: Prepare tvOS quality contribution
+
+'on':
+  push:
+    branches: [prepare-tvos-quality-pr]
+    paths: [.github/workflows/prepare-tvos-quality-pr.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    if: github.repository == 'SleepyK911/Starfold'
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - name: Apply the verified changes and check Swift formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision=6843ae10343be082dd174d724b3e7a8fff2513e5
+          git init --quiet source
+          git -C source fetch --quiet --depth=1 https://github.com/JarvanSun/Starfold.git "$revision"
+          git -C source checkout --quiet -b tvos-stream-quality FETCH_HEAD
+          curl -fsSL https://raw.githubusercontent.com/SleepyK911/starfold-tvos-build/c956bf4fb1c945f7f426ced5f33af87aa3ffe2bc/.github/workflows/build-starfold-tv-quality.yml -o build5.yml
+          echo '00f08534ea61d3a5bde379c4e97e4d1a02f181519c9b113368ebfb62a79c7481  build5.yml' | shasum -a 256 -c -
+          python3 - <<'PY'
+          import base64
+          import gzip
+          import hashlib
+          import re
+          from pathlib import Path
+
+          workflow = Path('build5.yml').read_text(encoding='utf-8')
+          original = re.search(r'> quality.patch\n(.+?)\n          QUALITY_PATCH\n', workflow, re.S)[1]
+          patch = gzip.decompress(base64.b64decode(''.join(original.split()), validate=True))
+          assert hashlib.sha256(patch).hexdigest() == 'ff4de32c667d7232ac185a8f1a05781df07d13124c7cee6389f92f158cafa272'
+          Path('quality.patch').write_bytes(patch)
+          supplements = re.search(r"<<'XBOXKIT_IMPORTS'\n(.+?)\n          XBOXKIT_IMPORTS", workflow, re.S)[1]
+          Path('supplements.patch').write_text('\n'.join(line[10:] for line in supplements.split('\n')) + '\n')
+          PY
+          base64 -D <<'DOCS' | gzip -dc > docs.patch
+          H4sIAAAAAAAA/4VW23LbOBJ951d0+SV2iWSoix1bmZqKc3HNzROvHWfmkS2gKWICAQwAWlZWWzVP
+          8wH7sn+wP7J/Ml+y1SBlSU4y8+Cyimh0N7rPOd1SVRVk2VwFwKfSCv/UNySeNs7KVoR8IWH2xc+J
+          MpLuQRzPnp0VMs9pNhmN5AyGRXEymSRZln3FXzIYDL7m88ULyE7H6RkMTsfpsIAXL4CMtM6ThNkK
+          LpVw1tsq5Ams4YZCUGYOa3hNFbY6wBp+qckRrBNYZ1n28MfWr6zxVhN8bFGrsII1nLfBLjAowb+1
+          hnUyWMM1fWzJBxhOJkUDlXVwTQsbCK408qW3VcXmTaMJ3r2PkeCVtq38S8dsRFq3Gt2O3bNR0cAa
+          1FVtDaWgrlDCUoUaxMZ2nWRruMR7tWgXMFPBYaBHAS5RpPBeeWUNXDmb7ruLb/prBw8ZXlJAffEr
+          tI0XqLvKvjVdiM7ipkbXkOmOfrLL3bMrJULrCC6t5AgXKmyS2xTrs9S428NinD6DwbCY/E2/s88r
+          KLDxMLOh7r8o8rFjoSZY1txsWwGCD45wAaHGAD6gCx6s2dZYYsDo/x+9WzTyoVToCCp1TxIacuDJ
+          c52nIGo0cy6DNQQLJbM+hq0qch6CBUcxVMylO0wA4PASxVEOb+7IrcCGOvrsUIxNo/kBGMAaQc8B
+          4WXL7sAvVRA1fCBqPHxsqSUJlcMF+TzJMnj3EAFUvL6wjN/ilPHr7AIQRI99flkPbD7g3ARj9/lO
+          zx0ZyW9gPYjpJ4OMYbDtIl/rvOxSwzaBIdh68tGiVvOaibSJvWlaUORiIq5jmk8GAKPjk+J//2Gn
+          3Bq+bug+3jUk2G8en/nrzN6DQAOStLpjP6DtkhxX2+p2a7jYRzyHaJT4QG7ToS0BrINhkcKoSGFc
+          pDApUjgpYoKnBVzOGg/oQauFCltwPU6OS9S1AYPyQQkPvrbLaOtIkLojuenRbqq3n1V9C5dN9SGm
+          ztR64sGrT8QV8sIRmRy+e30NIWIQm4b9+MYRytg9ywWK/qLxEx+tHZp5BwSPq2inPMcwNoDBoO6I
+          zSIf3tlW1FBjww+aAkLAhoMjhHgirAnOanaWdrpl7OajJpdCzUB07WKmCZqIka63ku6UoDyRXx49
+          3fuVmT8ePrsH/fipjmeTMc7yfPZsPJaIXxs/e1cfD6C9wyhKwyI9gQH/O2NN4t7GxzCIuibtwTmy
+          qbT+Z1xQmYInE0CZTppKSXe59bnhs1j40rNeljkzpORfS2WkXXr+3dF2DcOzEROiOC06de2syYd4
+          IahPZMrtUJv29zAAdsRzG+jn3XSa9oxdxvnIDwgqaALfNo1lRVQh/yxsMtiQ/onv+Y36C9Tvmdxx
+          fydTfiwaY1sjyO9xvIdmMmDxjWpqSPuOuyhCi3qHJyxroraeDM+E0OtAngwSOIfKEWXBZhFfUcwA
+          hbCtCWAoSoT/0BF3YePL0WxK34Vz1OgVHI6KgqVgVIyOQKBzinwCZS/4VxjqEg6NBU0oI880+vro
+          ecevzghur3/iVMtvZujp1qlvn36zc//bMuUAey4TUMGTrrgthrnYj6dIprIOoSlzYEsPM9J2GceR
+          I93xNFjuWgTsqDhNh0MYjIbDdHjKkL1hT1nbTBMY53BcFLDwoDGQgz//+DeUc1xQg/IVDzKS8M8i
+          heBa+lcZ9d2AMk27n4/XNkDx0FCZP9CC9SMKnu9mTS8AYI1eAVYcM9TKQ4PK5QyrC8sjAOi+0Uqo
+          8HVIRS5JKN8rSfbKUUWOjOh4lAzK1pPrFzaS1w+AuW0kBirht9aHPn6JbaitU5+QDfo7ZQ6/oAoR
+          HZGr3M1KOR+SQfkdGulr/EDn4kMH5Tgue83rIcs9sA0DkyqGF2fL8Ag1+a3xgrzHOXmwLhn09eut
+          oO9DV8xSqgUZhoePGwbJcnMZUN6RC8rvMSmSIMrAbqC4fpGWfm8RjjLyxTLEAyHI+x9pNYWDycvX
+          L8cnxVn2angxzCbDs+Ps7OX4WXbx5uJicvz6/PTl6ZuDEg55tAc04ajXqH1MlTufvmexLqH48/f/
+          jlMol+jPpSRZ5nDe4Yo3lw2wNsV0JKyTnmWlk6cY5I6h8COt4gb00PwYTFVbNEyhQu2JI/Qwztom
+          tjFyjUuPTdOpw2F5EydAX0ZNLu/xt4lzeFQepb2gNOSUlUqg1itOarD+Aj5ZpFcNTeHg0dFBmUK5
+          1bZ+Imz7XvbkXyoZ6mlsdW9Tk5rXoRNydrLA+4urmymcFOUmjb/hw3o38rlW6KdwwO4OogdI4LIH
+          EJk70pbzj8/gcEqWcBi3LYGe4Pb2+9fPo3jy0uqIm8RFVZEnvET7JbmjFMqAbk6hTBMomRBkQgmH
+          Da60Rcm7FcIPN29/5q1HmTmvvQ6XYGe/kehgIQQ1gSQvD3GXagJ7FXdl8n9w/c+suw4AAA==
+          DOCS
+          echo '0b130b6c802d53735d87792cf033ea78cb15888035da76517deb0c5d7fa43d4d  docs.patch' | shasum -a 256 -c -
+          git -C source apply ../quality.patch
+          git -C source apply ../supplements.patch
+          git -C source apply ../docs.patch
+          cd source
+          files=()
+          while IFS= read -r path; do
+            files+=("$path")
+          done < <(git diff --name-only -- '*.swift')
+          xcrun swift-format format --in-place --configuration .swift-format "${files[@]}"
+          bash scripts/format.sh --lint
+          git diff --check
+          git diff --stat
+          git add -- Packages StarfoldTV docs/spec
+          git -c user.name=SleepyK911 -c user.email=83480611+SleepyK911@users.noreply.github.com commit -m 'Add tvOS bitrate control and optional 1440p Remote Play'
+      - name: Publish the review branch in this fork
+        shell: bash
+        env:
+          FORK_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$FORK_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          git -C source -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push https://github.com/SleepyK911/Starfold.git HEAD:refs/heads/tvos-stream-quality
+      - name: Retest StreamKit on the review commit
+        shell: bash
+        run: |
+          if ! xcrun --sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          bash source/scripts/test.sh StreamKit
