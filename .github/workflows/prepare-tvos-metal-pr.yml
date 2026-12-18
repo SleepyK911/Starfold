@@ -12,10 +12,10 @@ permissions:
 jobs:
   prepare:
     if: github.repository == 'SleepyK911/Starfold'
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.publish.outputs.commit }}
     timeout-minutes: 25
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - name: Apply the verified changes and check Swift formatting
         shell: bash
@@ -25,7 +25,7 @@ jobs:
           git init --quiet source
           git -C source fetch --quiet --depth=30 https://github.com/JarvanSun/Starfold.git "$revision"
           git -C source checkout --quiet -b tvos-metal-picture FETCH_HEAD
-          base64 -D <<'PATCH' | gzip -dc > review.patch
+          base64 -d <<'PATCH' | gzip -dc > review.patch
           H4sIAAAAAAAA/819+3Mjx3ng7/wr2nRKBRDDwYsgubCpXS4J7iLiywC4kkpRNo2ZBjDZwTQ0D5KQ
           dqtsXymRL459V+eU7Drburh8Pid3sa+Su5RPUpI/JuZK+sn/wtX3dc9Mz4vEktyqRdUuZ3q6v359
           7/6627RGI7K6OrZ8QqvH1HhCx8yr9n3qjrht9ifUZWa1zwPXyCbvMeoHLqQz37eccfzwyGJnB9xk
@@ -252,8 +252,8 @@ jobs:
           while IFS= read -r path; do
             files+=("$path")
           done < <(git diff HEAD --name-only -- '*.swift')
-          xcrun swift-format format --in-place --configuration .swift-format "${files[@]}"
-          bash scripts/format.sh --lint
+          swift format format --in-place --configuration .swift-format "${files[@]}"
+          swift format lint --strict --configuration .swift-format "${files[@]}"
           git diff HEAD --check
           git diff HEAD --stat
           git add -- Packages StarfoldTV docs/spec
@@ -264,15 +264,8 @@ jobs:
           set -euo pipefail
           git -C source fetch --quiet --depth=3 https://github.com/SleepyK911/Starfold.git fbedfa5caa4d5ed22e5fd3b9e6ed43571cf7c7c5
           git -C source merge-tree --write-tree HEAD FETCH_HEAD
-      - name: Build StarfoldTV for device
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! xcrun --sdk appletvos metal --version; then
-            xcodebuild -downloadComponent MetalToolchain
-          fi
-          xcodebuild -project source/Starfold.xcodeproj -scheme StarfoldTV -configuration Release -sdk appletvos -destination 'generic/platform=tvOS' -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Publish the review branch in this fork
+        id: publish
         shell: bash
         env:
           FORK_TOKEN: ${{ github.token }}
@@ -282,6 +275,33 @@ jobs:
           echo "::add-mask::$auth"
           git -C source -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push https://github.com/SleepyK911/Starfold.git HEAD:refs/heads/tvos-metal-picture
+          echo "commit=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  verify:
+    needs: prepare
+    permissions:
+      contents: read
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - name: Check the exact review revision
+        env:
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git init --quiet source
+          git -C source fetch --quiet --depth=1 https://github.com/SleepyK911/Starfold.git "$COMMIT"
+          git -C source checkout --quiet --detach FETCH_HEAD
+          bash source/scripts/format.sh --lint
+      - name: Build StarfoldTV for device
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! xcrun --sdk appletvos metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcodebuild -project source/Starfold.xcodeproj -scheme StarfoldTV -configuration Release -sdk appletvos -destination 'generic/platform=tvOS' -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Retest StreamKit on the review commit
         shell: bash
         run: |
