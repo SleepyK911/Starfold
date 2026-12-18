@@ -1,0 +1,46 @@
+name: Compare upstream and tvOS picture branch on the same Mac
+on:
+  push:
+    branches: [prepare-tvos-quality-pr]
+    paths: [.github/workflows/compare-picture.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - name: Fetch both pinned revisions
+        run: |
+          set -euo pipefail
+          if ! xcrun --sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          git init --quiet source
+          git -C source fetch --quiet --depth=2 https://github.com/SleepyK911/Starfold.git 6cbebe1b0b0caa1d7c7836511223b8c5c81bdf48
+          git -C source checkout --quiet --detach 5db1bb92263c444f25a1acc9acd31e3c7b87fc5a
+      - name: Unmodified main StreamKit
+        id: baseline
+        continue-on-error: true
+        run: bash source/scripts/test.sh StreamKit
+      - name: PR 29 StreamKit
+        id: patch
+        continue-on-error: true
+        run: |
+          git -C source checkout --quiet --detach 6cbebe1b0b0caa1d7c7836511223b8c5c81bdf48
+          bash source/scripts/test.sh StreamKit
+      - name: Check geometry and frame-size limits separately
+        run: |
+          cd source/Packages/StreamKit
+          scheme=StreamKit
+          if xcodebuild -list 2>/dev/null | grep -qx '        StreamKit-Package'; then scheme=StreamKit-Package; fi
+          xcodebuild test -scheme "$scheme" -destination 'platform=macOS' -derivedDataPath "$HOME/Library/Developer/Xcode/DerivedData/Starfold-cli-StreamKit" -only-testing:StreamKitTests/PictureGeometryTests | tee "$RUNNER_TEMP/geometry.log"
+          grep -F 'tvEnhancementRespectsSourceAndDisplayBounds' "$RUNNER_TEMP/geometry.log"
+      - name: Report full suite status
+        if: always()
+        run: |
+          echo "Upstream ${{ steps.baseline.outcome }} / PR ${{ steps.patch.outcome }}"
+          test "${{ steps.patch.outcome }}" = success
+
